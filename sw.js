@@ -1,5 +1,5 @@
 // App shell: cache-first. Forecast APIs: network-first, fall back to the last saved forecast when offline.
-const SHELL='wing-shell-v1';
+const SHELL='wing-shell-v2';
 const DATA='wing-data-v1';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
