@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fuerteventura Wing Spots</title>
+<meta name="theme-color" content="#06324f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wing Fuerte">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE everyday tool for a rider checking conditions before heading out
+   IDEA a beach-hut conditions board: satellite chart of the island, one chalkboard of numbers per spot
+   PICTURE the island map with live wind arrows on every spot, coloured by strength
+   COLOUR deep Atlantic navy header, white/ink panel, weather wind scale blue→cyan→yellow→red
+   TYPE Barlow Semi Condensed for numbers and headings + Barlow text
+   LAYOUT laptop: map left, conditions panel right, full height; phone: map on top, panel below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#08161f);--ink:light-dark(#0b1d2a,#e4edf3);--mute:light-dark(#566874,#93a7b5);--line:light-dark(#e2e8ec,#1b3243);--card:light-dark(#f3f6f8,#0e2130);--sea:#06324f;--hi:#1e7fd0;--warn:#d6402b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+h1,h2,h3,.num{font-family:"Barlow Semi Condensed",Barlow,sans-serif}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 440px;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{grid-column:1/-1;background:var(--sea);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px max(16px,2vw)}
+header h1{margin:0;font-size:26px;line-height:1.05;letter-spacing:-.01em;font-weight:700}
+header .meta{font-size:14px;opacity:.85;margin-right:auto}
+.seg{display:flex;border:1px solid rgba(255,255,255,.35);border-radius:8px;overflow:hidden}
+.seg button,.btn{font:600 15px Barlow,sans-serif;background:transparent;color:#fff;border:0;min-height:40px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:var(--sea)}
+.btn{border:1px solid rgba(255,255,255,.35);border-radius:8px}
+button:focus-visible{outline:3px solid #f7e463;outline-offset:2px}
+#map{background:#0b2a40;min-height:300px}
+aside{overflow:auto;border-left:1px solid var(--line);padding:18px max(16px,1.5vw) 28px}
+.spothead h2{margin:0;font-size:34px;line-height:1.05;letter-spacing:-.02em}
+.spothead p{margin:2px 0 0;color:var(--mute);font-size:15px}
+.now{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;margin:16px 0 6px}
+.dial{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;position:relative;color:#fff}
+.dial svg{width:56px;height:56px}
+.dial b{position:absolute;bottom:-4px;right:-6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 6px;font:700 15px "Barlow Semi Condensed"}
+.big{font-size:clamp(40px,7vw,56px);font-weight:700;line-height:1}
+.big small{font-size:20px;font-weight:600;color:var(--mute);margin-left:4px}
+.gust{font:600 20px "Barlow Semi Condensed";margin-top:4px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:13px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--card);white-space:nowrap}
+.tag.bad{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+section{margin-top:22px}
+section h3{font-size:20px;margin:0 0 8px;font-weight:700}
+.tide{background:var(--card);border-radius:12px;padding:14px 14px 6px}
+.tnext{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.tnext .num{font-size:30px;font-weight:700;line-height:1.1}
+.tnext .cd{font:700 22px "Barlow Semi Condensed";color:var(--hi);white-space:nowrap}
+.tsub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.fig{position:relative;height:150px;margin-top:6px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:13px Barlow,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:600;color:var(--mute);font-size:13px;text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+.ws{display:inline-flex;align-items:center;gap:5px;justify-content:flex-end}
+.chip{display:inline-block;min-width:34px;text-align:center;border-radius:6px;padding:1px 4px;font-weight:700;color:#0b1d2a}
+.arr{width:16px;height:16px;flex:none}
+.list{display:grid;gap:6px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;width:100%;background:var(--card);border:2px solid transparent;border-radius:10px;padding:8px 12px;color:var(--ink);font:inherit;cursor:pointer;min-height:48px}
+.item[aria-current=true]{border-color:var(--hi)}
+.item:hover{border-color:var(--line)}
+.item small{display:block;color:var(--mute);font-size:13px}
+.notes{font-size:15px;margin:8px 0 0}
+header{padding-top:max(10px,env(safe-area-inset-top));padding-left:max(16px,2vw,env(safe-area-inset-left));padding-right:max(16px,2vw,env(safe-area-inset-right))}
+aside{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+.wstrip{background:var(--card);border-radius:12px;padding:10px 12px 8px;margin-top:16px}
+.wcols{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center}
+.wc{display:flex;flex-direction:column;align-items:center;gap:3px}
+.wv{display:flex;flex-direction:column;line-height:1.1}
+.wv b{font-size:19px}
+.wv span{font-size:14px;color:var(--mute)}
+.wtrack{position:relative;width:100%;max-width:30px;height:86px;border-radius:5px;background:color-mix(in srgb,var(--ink) 6%,transparent);overflow:hidden}
+.wtrack i{position:absolute;left:0;right:0;bottom:0;border-radius:5px 5px 0 0}
+.wg{opacity:.38}
+.wt{font:600 14px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.wd{font-size:12px;color:var(--mute)}
+.dkc .wt{color:var(--mute)}
+.off{background:#f7e463;color:#0b1d2a;border-radius:6px;padding:0 6px;font-weight:600}
+.item{grid-template-columns:minmax(0,1fr) auto auto}
+.ls{display:flex;color:var(--ink)}
+.quick{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin-top:16px}
+.qc{background:var(--card);border-radius:12px;padding:10px 12px;color:var(--ink)}
+.ql{font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.qv{font-size:14px;font-weight:600;margin-top:4px}
+.qc .spk{width:100%;height:auto;display:block}
+.spk text{font:600 11px Barlow,sans-serif;fill:var(--ink)}
+.srow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;color:var(--mute)}
+.srow b{font-size:22px;color:var(--ink)}
+tr.night td{color:var(--mute)}
+.dk{font-size:12px;font-weight:600;background:var(--card);border-radius:4px;padding:0 5px;margin-left:4px}
+@media(max-width:400px){.ls{display:none}.quick{grid-template-columns:minmax(0,1fr)}}
+.foot{color:var(--mute);font-size:13px;margin-top:22px}
+.foot a{color:inherit}
+.err{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);padding:10px 12px;border-radius:8px;margin-top:12px}
+.mk{position:relative;width:44px;height:44px}
+.mk .c{position:absolute;inset:6px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.mk.sel .c{inset:2px;border-width:3px;box-shadow:0 0 0 3px #1e7fd0,0 2px 8px rgba(0,0,0,.5)}
+.mk svg{width:20px;height:20px}
+.mk span{position:absolute;left:50%;top:44px;transform:translateX(-50%);white-space:nowrap;font:700 13px "Barlow Semi Condensed";color:#fff;background:rgba(6,50,79,.85);padding:0 6px;border-radius:4px}
+.legend{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:4px 0 2px}
+.legend i{flex:1}
+.lgl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+@media(max-width:820px){
+.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 48vh auto;height:auto}
+html,body{height:auto}
+aside{border-left:0;overflow:visible}
+header h1{font-size:22px}
+}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.leaflet-zoom-anim .leaflet-zoom-animated{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Fuerteventura wing spots</h1>
+  <div class="meta" id="meta">Loading live forecast…</div>
+  <div class="seg" role="group" aria-label="Wind units">
+    <button id="u-kn" data-u="kn">kn</button><button id="u-ms" data-u="ms">m/s</button><button id="u-kmh" data-u="kmh">km/h</button>
+  </div>
+  <button class="btn" id="refresh">Refresh</button>
+</header>
+<div id="map" role="region" aria-label="Map of Fuerteventura spots"></div>
+<aside id="panel">
+  <div class="spothead"><h2 id="sname">Glass Beach</h2><p id="sarea">Corralejo</p></div>
+  <div id="body"><p class="tsub">Fetching wind, waves and tides…</p></div>
+  <section><h3>All spots</h3><div class="list" id="list"></div></section>
+  <div class="legend" id="legend"></div><div class="lgl"><span>0</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30+ kn</span></div>
+  <p class="foot">Live forecast from <a href="https://open-meteo.com/">Open-Meteo</a> (wind at 10 m, best-match model; waves and tide from the marine model, cell nearest each spot). Tide heights are modelled, in metres against mean sea level, not chart datum. Spot pins and notes are approximate; check local schools and harbour tide tables before riding.</p>
+</aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const TZ='Atlantic/Canary';
+// face = compass bearing the beach looks out to sea toward
+const SPOTS=[
+{id:'glass',name:'Glass Beach',area:'El Burro, Grandes Playas · Corralejo',lat:28.6655,lon:-13.8295,face:75,ideal:'N – NE',level:'Intermediate+',notes:'Reef and sand break below the dunes. At high tide the inside fills and gets choppy and the launch turns rocky; at lower tide it is cleaner but watch the reef. Kiters usually sit a little upwind. Gets busy in the trades.'},
+{id:'flag',name:'Flag Beach',area:'Playa del Moro · Corralejo',lat:28.7150,lon:-13.8335,face:70,ideal:'NNE – E',level:'All levels',notes:'The main wing and kite school beach. Sandy, gentle shore, side-onshore in the NE trades so you drift back to the beach. Crowded in the afternoon.'},
+{id:'majanicho',name:'Majanicho',area:'North coast',lat:28.7405,lon:-13.9410,face:350,ideal:'NE – E',level:'Advanced',notes:'Reef wave spot on the north shore. Side-offshore to side-shore in the trades with swell from the north. Shallow lava reef, no lifeguards.'},
+{id:'cotillo',name:'El Cotillo lagoons',area:'Los Lagos · El Cotillo',lat:28.6965,lon:-14.0085,face:320,ideal:'N – NE',level:'Beginner – intermediate',notes:'Sheltered turquoise lagoons behind rocks. Flatter at mid to high tide, very shallow at low tide. Gusty in NE wind coming over land.'},
+{id:'pblanca',name:'Playa Blanca',area:'Puerto del Rosario',lat:28.4760,lon:-13.8605,face:100,ideal:'N – E',level:'Intermediate',notes:'Long east-facing beach south of the capital. Side-onshore in the trades with wind chop and some shore break.'},
+{id:'pared',name:'Playa de la Pared',area:'La Pared · west coast',lat:28.2135,lon:-14.2195,face:285,ideal:'N – NW',level:'Advanced',notes:'Exposed west-coast beach, mainly a surf spot with powerful Atlantic swell, rocks and strong currents. The usual NE trade wind blows offshore here, which is dangerous on a wing: only ride it when the wind swings N to NW, and never alone.'},
+{id:'matas',name:'Matas Blancas',area:'South-east coast',lat:28.1760,lon:-14.1985,face:140,ideal:'NE – ENE',level:'Intermediate+',notes:'Acceleration zone: often the windiest spot on the island. Side-offshore in NE, so flat water close in but you need to be confident staying upwind.'},
+{id:'costacalma',name:'Costa Calma',area:'South-east coast',lat:28.1590,lon:-14.2250,face:130,ideal:'NE',level:'Intermediate+',notes:'Calm sandy bay with flat water near shore. Side-offshore in NE trades, gusty near the beach; stay well clear of swimmers.'},
+{id:'sotavento',name:'Sotavento lagoon',area:'Risco del Paso · Jandía',lat:28.1110,lon:-14.2375,face:135,ideal:'NE – ENE',level:'All levels (lagoon)',notes:'World Cup venue. Huge flat lagoon at mid to high tide; outside is open sea and side-offshore. Plan around the tide: the lagoon drains at low.'},
+{id:'barca',name:'Playa de la Barca',area:'Sotavento · Jandía',lat:28.1300,lon:-14.2310,face:135,ideal:'NE',level:'Intermediate+',notes:'Next to the Sotavento lagoon, strong and steady trades. Side-offshore, so best with a rescue boat around.'}
+];
+const SCALE=[[0,'#8fa3b8'],[8,'#3b6fd8'],[12,'#3fb6c4'],[16,'#5cc97a'],[20,'#f7e463'],[25,'#f39c34'],[30,'#e8452c'],[36,'#a23aa8']];
+const col=k=>{let c=SCALE[0][1];for(const [v,h] of SCALE)if(k>=v)c=h;return c};
+const DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const cmp=d=>DIRS[Math.round(((d%360)+360)%360/22.5)%16];
+const UNITS={kn:{f:1,l:'kn'},ms:{f:0.514444,l:'m/s'},kmh:{f:1.852,l:'km/h'}};
+let unit='kn';try{unit=localStorage.getItem('fw-unit')||'kn'}catch(e){}
+if(!UNITS[unit])unit='kn';
+const sp=k=>{const v=k*UNITS[unit].f;return unit==='ms'?v.toFixed(1):Math.round(v).toString()};
+const fmtT=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).format(ms);
+const fmtD=ms=>new Intl.DateTimeFormat('en-GB',{timeZone:TZ,weekday:'short'}).format(ms);
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));const h=Math.floor(m/60);return h?`${h} h ${String(m%60).padStart(2,'0')} min`:`${m} min`};
+const sgn=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2)+' m';
+const arrow=(d,fill)=>`<svg class="arr" viewBox="0 0 24 24" style="transform:rotate(${(d+180)%360}deg)"><path d="M12 2 L19 20 L12 16 L5 20 Z" fill="${fill}"/></svg>`;
+const relShore=(wd,face)=>{const d=Math.abs(((wd-face+540)%360)-180);
+  if(d<=30)return['Onshore',false];if(d<=67)return['Side-onshore',false];if(d<=112)return['Side-shore',false];if(d<=150)return['Side-offshore',true];return['Offshore',true]};
+const strength=k=>k<8?'Too light for most':k<12?'Light: big wing, efficient foil':k<16?'Moderate':k<24?'Good wing wind':k<30?'Strong: small wing':'Very strong';
+
+let data={},sel='glass',markers={},lastFetch=0;
+const $=id=>document.getElementById(id);
+
+// map
+const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([28.42,-14.02],9);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'});
+const street=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors © CARTO'});
+sat.addTo(map);
+map.on('zoomend',()=>{for(const s of SPOTS)markers[s.id].setIcon(mkIcon(s))});
+L.control.layers({'Satellite':sat,'Map':street},null,{position:'topright'}).addTo(map);
+function mkIcon(s){const d=data[s.id];const now=d&&d.rows[0];
+  const c=now?col(now.ws):'#8fa3b8';
+  const inner=now?arrow(now.wd,'#0b1d2a').replace('class="arr"',''):'';
+  const lab=now?`${s.name} ${sp(now.ws)}/${sp(now.wg)}`:s.name;
+  return L.divIcon({className:'',iconSize:[44,44],iconAnchor:[22,22],html:`<div class="mk${s.id===sel?' sel':''}"><div class="c" style="background:${c}">${inner}</div>${s.id===sel||map.getZoom()>=11?`<span>${lab}</span>`:''}</div>`})}
+for(const s of SPOTS){markers[s.id]=L.marker([s.lat,s.lon],{icon:mkIcon(s),title:s.name,riseOnHover:true}).addTo(map).on('click',()=>select(s.id,false))}
+
+$('legend').innerHTML=SCALE.slice(0,-1).map((x,i)=>`<i style="background:linear-gradient(90deg,${x[1]},${SCALE[i+1][1]})"></i>`).join('');
+
+// data
+function arr(j){return Array.isArray(j)?j:[j]}
+async function load(){
+  $('meta').textContent='Loading live forecast…';
+  const la=SPOTS.map(s=>s.lat).join(','),lo=SPOTS.map(s=>s.lon).join(',');
+  const common=`latitude=${la}&longitude=${lo}&timeformat=unixtime&timezone=${encodeURIComponent(TZ)}&forecast_days=3`;
+  try{
+    let cached=false;
+    const get=(u,lab)=>fetch(u).then(r=>{if(!r.ok)throw new Error(lab+' '+r.status);if(r.headers.get('x-from-cache'))cached=true;return r.json()});
+    const [w,m]=await Promise.all([
+      get(`https://api.open-meteo.com/v1/forecast?${common}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&wind_speed_unit=kn`,'Wind'),
+      get(`https://marine-api.open-meteo.com/v1/marine?${common}&hourly=wave_height,wave_direction,wave_period,sea_level_height_msl&cell_selection=sea`,'Marine')]);
+    const W=arr(w),M=arr(m);
+    SPOTS.forEach((s,i)=>{data[s.id]=build(W[i].hourly,M[i].hourly);const dl=W[i].daily||{sunrise:[],sunset:[]};data[s.id].sun=dl.sunrise.map((r,k)=>({rise:r*1000,set:dl.sunset[k]*1000}))});
+    lastFetch=Date.now();
+    let saved=lastFetch;
+    try{if(cached)saved=+localStorage.getItem('fw-fetched')||0;else localStorage.setItem('fw-fetched',String(lastFetch))}catch(e){}
+    if(cached){$('meta').innerHTML='<span class="off">Offline</span> ';$('meta').append('showing forecast saved '+(saved?fmtD(saved)+' '+fmtT(saved):'earlier'))}
+    else $('meta').textContent='Updated '+fmtT(lastFetch)+' local time · '+SPOTS.length+' spots';
+    render();
+  }catch(e){
+    $('meta').textContent='Could not load forecast';
+    $('body').innerHTML=`<div class="err">Forecast request failed (${String(e.message).replace(/[<>&]/g,'')}). Check your connection and press Refresh.</div>`;
+  }
+}
+function build(h,mh){
+  const mi=new Map(mh.time.map((t,i)=>[t,i]));
+  const hours=h.time.map((t,i)=>{const j=mi.get(t);return{t:t*1000,ws:h.wind_speed_10m[i],wd:h.wind_direction_10m[i],wg:h.wind_gusts_10m[i],wh:j!=null?mh.wave_height[j]:null,wdir:j!=null?mh.wave_direction[j]:null,wp:j!=null?mh.wave_period[j]:null}}).filter(x=>x.ws!=null);
+  const tide=mh.time.map((t,i)=>({t:t*1000,v:mh.sea_level_height_msl[i]})).filter(x=>x.v!=null);
+  const ex=[];
+  for(let i=1;i<tide.length-1;i++){const a=tide[i-1].v,b=tide[i].v,c=tide[i+1].v;
+    const hi=b>a&&b>=c,lo=b<a&&b<=c;if(!hi&&!lo)continue;
+    const den=a-2*b+c;const p=den?0.5*(a-c)/den:0;
+    ex.push({t:tide[i].t+p*3600000,v:b-0.25*(a-c)*p,hi})}
+  return{hours,tide,ex,rows:[]};
+}
+function tideAt(tide,t){for(let i=1;i<tide.length;i++)if(tide[i].t>=t){const a=tide[i-1],b=tide[i];return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return null}
+const isDark=(sun,t)=>!sun.some(s=>t>=s.rise&&t<s.set);
+// night intervals [a,b] clipped to t0..t1
+function nights(sun,t0,t1){const out=[];let a=t0;
+  for(const s of sun){if(s.set<t0)continue;if(s.rise>a)out.push([a,Math.min(s.rise,t1)]);a=Math.max(a,s.set);if(a>=t1)break}
+  if(a<t1)out.push([a,t1]);return out.filter(n=>n[1]>n[0])}
+function sunInfo(sun,now){const today=sun.find(s=>fmtD(s.rise)===fmtD(now))||sun[0];if(!today)return null;
+  if(now<today.rise)return{today,lead:'Sunrise in '+dur(today.rise-now),light:false};
+  if(now<today.set)return{today,lead:'Sunset in '+dur(today.set-now),light:true};
+  const nxt=sun.find(s=>s.rise>now);return nxt?{today:nxt,lead:'Sunrise in '+dur(nxt.rise-now),light:false,tmr:true}:{today,lead:'After sunset',light:false}}
+// small static tide graph: next `span` hours from now, with night shading
+function spark(d,span,W,H,labels){
+  const now=Date.now(),t0=now-3600000,t1=now+span*3600000;
+  const pts=d.tide.filter(p=>p.t>=t0-3600000&&p.t<=t1+3600000);if(pts.length<2)return'';
+  const vs=d.tide.map(p=>p.v),lo=Math.min(...vs),hi=Math.max(...vs),pT=labels?16:3,pB=3;
+  const x=t=>(t-t0)/(t1-t0)*W,y=v=>pT+(hi-v)/(hi-lo||1)*(H-pT-pB);
+  let p='';pts.forEach((q,i)=>p+=(i?'L':'M')+x(q.t).toFixed(1)+' '+y(q.v).toFixed(1));
+  const nb=d.sun?nights(d.sun,t0,t1).map(n=>`<rect x="${x(n[0]).toFixed(1)}" y="0" width="${(x(n[1])-x(n[0])).toFixed(1)}" height="${H}" fill="currentColor" opacity=".09"/>`).join(''):'';
+  const cur=tideAt(d.tide,now);
+  const ex=labels?d.ex.filter(e=>e.t>t0&&e.t<t1).map(e=>{const X=Math.min(Math.max(x(e.t),18),W-18);return `<circle cx="${x(e.t).toFixed(1)}" cy="${y(e.v).toFixed(1)}" r="2.5" fill="#1e7fd0"/><text x="${X.toFixed(1)}" y="${e.hi?11:H-1}" text-anchor="middle">${e.hi?'H':'L'} ${fmtT(e.t)}</text>`}).join(''):'';
+  return `<svg class="spk" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${nb}<path d="${p}L${W} ${H}L0 ${H}Z" fill="#1e7fd0" opacity=".22"/><path d="${p}" fill="none" stroke="#1e7fd0" stroke-width="2"/>${cur!=null?`<circle cx="${x(now).toFixed(1)}" cy="${y(cur).toFixed(1)}" r="3.5" fill="currentColor"/>`:''}${ex}</svg>`}
+// hour-by-hour wind columns: solid bar = average, pale bar = gust
+function windStrip(d,now,u){
+  const rows=d.rows,max=Math.max(15,...rows.map(x=>x.wg))*1.08;
+  return `<div class="wstrip"><div class="ql">Wind next 6 hours · average / gust (${u})</div><div class="wcols">${rows.map((x,i)=>{
+    const dk=d.sun&&isDark(d.sun,i?x.t:now),c=col(x.ws);
+    return `<div class="wc${dk?' dkc':''}"><div class="wv"><b class="num">${sp(x.ws)}</b><span class="num">${sp(x.wg)}</span></div>
+      <div class="wtrack"><i class="wg" style="height:${(x.wg/max*100).toFixed(1)}%;background:${col(x.wg)}"></i><i class="wa" style="height:${(x.ws/max*100).toFixed(1)}%;background:${c}"></i></div>
+      ${arrow(x.wd,'currentColor')}<div class="wt">${i?fmtT(x.t).slice(0,2)+'h':'Now'}</div><div class="wd">${cmp(x.wd)}</div></div>`}).join('')}</div></div>`}
+function refreshRows(){const now=Date.now();
+  for(const id in data){const d=data[id];let i=d.hours.findIndex(x=>x.t>now-30*60000);if(i<0)i=0;d.rows=d.hours.slice(i,i+7)}}
+
+function render(){refreshRows();
+  for(const s of SPOTS)markers[s.id].setIcon(mkIcon(s));
+  renderPanel();renderList()}
+
+function renderList(){
+  $('list').innerHTML=SPOTS.map(s=>{const r=data[s.id]?.rows[0];
+    return `<button class="item" data-id="${s.id}" aria-current="${s.id===sel}"><span><b>${s.name}</b><small>${s.area}</small></span><span class="ls">${data[s.id]?spark(data[s.id],12,84,28,false):''}</span>`+
+      (r?`<span class="ws">${arrow(r.wd,'currentColor')}<span class="chip num" style="background:${col(r.ws)}">${sp(r.ws)}</span><span class="num">/${sp(r.wg)}</span></span>`:'<span></span>')+`</button>`}).join('')}
+
+function renderPanel(){
+  const s=SPOTS.find(x=>x.id===sel),d=data[s.id];
+  $('sname').textContent=s.name;$('sarea').textContent=s.area+' · ideal '+s.ideal+' · '+s.level;
+  if(!d||!d.rows.length)return;
+  const now=Date.now(),r=d.rows[0],u=UNITS[unit].l;
+  const [rel,bad]=relShore(r.wd,s.face);
+  const nx=d.ex.filter(e=>e.t>now),n1=nx[0],n2=nx[1];
+  const cur=tideAt(d.tide,now),prev=d.ex.filter(e=>e.t<=now).pop();
+  const rising=n1?n1.hi:null;
+  const sun=d.sun&&d.sun.length?sunInfo(d.sun,now):null;
+  $('body').innerHTML=`
+  <div class="now">
+    <div class="dial" style="background:${col(r.ws)}">${arrow(r.wd,'#0b1d2a').replace('class="arr"','')}<b>${cmp(r.wd)}</b></div>
+    <div><div class="big num">${sp(r.ws)}<small>${u}</small></div>
+      <div class="gust">Gusts ${sp(r.wg)} ${u} · from ${cmp(r.wd)} ${Math.round(r.wd)}°</div>
+      <div class="tags"><span class="tag${bad?' bad':''}">${rel}</span><span class="tag">${strength(r.ws)}</span>${r.wh!=null?`<span class="tag">Waves ${r.wh.toFixed(1)} m</span>`:''}</div></div>
+  </div>
+  ${windStrip(d,now,u)}
+  <div class="quick">
+    <div class="qc"><div class="ql">Tide, next 12 h</div>${spark(d,12,200,58,true)}
+      ${n1?`<div class="qv">${rising?'↑ Rising':'↓ Falling'} · ${n1.hi?'high':'low'} in ${dur(n1.t-now)}</div>`:''}</div>
+    ${sun?`<div class="qc sun"><div class="ql">${sun.light?'Daylight now':sun.tmr?'Dark now · tomorrow':'Dark now'}</div>
+      <div class="srow"><span>Sunrise</span><b class="num">${fmtT(sun.today.rise)}</b></div>
+      <div class="srow"><span>Sunset</span><b class="num">${fmtT(sun.today.set)}</b></div>
+      <div class="qv">${sun.lead}</div></div>`:''}
+  </div>
+  <section><h3>Tide</h3><div class="tide">
+    ${n1?`<div class="tnext"><span class="num">${n1.hi?'High':'Low'} tide ${fmtT(n1.t)}</span><span class="cd">in ${dur(n1.t-now)}</span></div>
+    <p class="tsub">Height at ${n1.hi?'high':'low'}: <b>${sgn(n1.v)}</b>${prev?` · range ${Math.abs(n1.v-prev.v).toFixed(2)} m`:''}. Now ${cur!=null?sgn(cur):'–'} and ${rising?'rising':'falling'}.${n2?` Then ${n2.hi?'high':'low'} ${fmtT(n2.t)} (${sgn(n2.v)}).`:''}</p>`:'<p class="tsub">No tide extremes in the forecast window.</p>'}
+    <div class="fig"><svg id="tfig" role="img" aria-label="Tide curve for the next 24 hours"></svg></div>
+    <p class="tsub" style="margin:0 0 6px">Shaded: dark (sunset to sunrise).</p>
+  </div></section>
+  <section><h3>Next 6 hours</h3><div class="scroll"><table>
+    <thead><tr><th>Time</th><th>Wind ${u}</th><th>Gust</th><th>Dir</th><th>Wave</th><th>Period</th></tr></thead>
+    <tbody>${d.rows.map((x,i)=>{const dk=d.sun&&isDark(d.sun,x.t+(i?0:now-x.t));return `<tr${dk?' class="night"':''}><td>${i?fmtT(x.t):'Now'}${dk?' <span class="dk">dark</span>':''}</td><td><span class="ws">${arrow(x.wd,'currentColor')}<span class="chip num" style="background:${col(x.ws)}">${sp(x.ws)}</span></span></td><td class="num"><b>${sp(x.wg)}</b></td><td>${cmp(x.wd)}</td><td>${x.wh!=null?x.wh.toFixed(1)+' m':'–'}</td><td>${x.wp!=null?Math.round(x.wp)+' s':'–'}</td></tr>`}).join('')}</tbody>
+  </table></div></section>
+  <section><h3>About the spot</h3><p class="notes">${s.notes}</p></section>`;
+  const svg=$('tfig');const draw=()=>drawTide(svg,d);if(window.tideRO)window.tideRO.disconnect();window.tideRO=new ResizeObserver(draw);window.tideRO.observe(svg);draw();
+}
+function drawTide(svg,d){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const now=Date.now(),t0=now-2*3600000,t1=now+22*3600000;
+  const pts=d.tide.filter(p=>p.t>=t0-3600000&&p.t<=t1+3600000);if(pts.length<2)return;
+  const vs=pts.map(p=>p.v),lo=Math.min(...vs)-0.2,hi=Math.max(...vs)+0.35;
+  const mL=4,mR=4,mT=22,mB=22;
+  const x=t=>mL+(t-t0)/(t1-t0)*(W-mL-mR),y=v=>mT+(hi-v)/(hi-lo)*(H-mT-mB);
+  let path='';pts.forEach((p,i)=>{path+=(i?'L':'M')+x(p.t).toFixed(1)+' '+y(p.v).toFixed(1)});
+  const area=path+`L${x(pts[pts.length-1].t).toFixed(1)} ${H-mB}L${x(pts[0].t).toFixed(1)} ${H-mB}Z`;
+  const exs=d.ex.filter(e=>e.t>t0&&e.t<t1);
+  let ticks='';for(let t=Math.ceil(t0/10800000)*10800000;t<t1;t+=10800000){if(W<520&&(Math.round(t/10800000)%2))continue;ticks+=`<text x="${x(t)}" y="${H-5}" text-anchor="middle">${fmtT(t)}</text>`}
+  const cur=tideAt(d.tide,now);
+  const nb=d.sun?nights(d.sun,t0,t1).map(n=>`<rect x="${x(n[0]).toFixed(1)}" y="${mT-8}" width="${(x(n[1])-x(n[0])).toFixed(1)}" height="${H-mB-mT+8}" fill="var(--ink)" opacity=".08"/>`).join(''):'';
+  svg.innerHTML=`<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e7fd0" stop-opacity=".55"/><stop offset="1" stop-color="#1e7fd0" stop-opacity=".08"/></linearGradient></defs>${nb}
+  <path d="${area}" fill="url(#tg)"/><path d="${path}" fill="none" stroke="#1e7fd0" stroke-width="2.5"/>
+  <line x1="${x(now)}" x2="${x(now)}" y1="${mT-8}" y2="${H-mB}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 3"/>
+  ${cur!=null?`<circle cx="${x(now)}" cy="${y(cur)}" r="5" fill="var(--ink)"/>`:''}
+  ${exs.map(e=>{const X=Math.min(Math.max(x(e.t),30),W-30);return `<circle cx="${x(e.t)}" cy="${y(e.v)}" r="3.5" fill="${e.hi?'#1e7fd0':'#0b1d2a'}" stroke="#fff"/><text x="${X}" y="${e.hi?y(e.v)-8:y(e.v)+16}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${e.hi?'H':'L'} ${fmtT(e.t)}</text>`}).join('')}
+  ${ticks}`;
+}
+function select(id,fly){sel=id;const s=SPOTS.find(x=>x.id===id);
+  if(fly)map.flyTo([s.lat,s.lon],12,{duration:window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:0.8});
+  render();if(window.innerWidth<=820&&fly)$('map').scrollIntoView({behavior:'smooth'});}
+
+$('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)select(b.dataset.id,true)});
+document.querySelectorAll('.seg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.u===unit);b.addEventListener('click',()=>{unit=b.dataset.u;try{localStorage.setItem('fw-unit',unit)}catch(e){}
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.u===unit));if(lastFetch)render()})});
+$('refresh').addEventListener('click',load);
+setInterval(()=>{if(!lastFetch)return;if(Date.now()-lastFetch>20*60000)load();else renderPanelLight()},60000);
+function renderPanelLight(){refreshRows();renderPanel()}
+// when the app comes back to the front on the phone: refresh stale data, else update countdowns
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;
+  if(!lastFetch||Date.now()-lastFetch>10*60000)load();else render()});
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+load();
+}
+</script>
+</body>
+</html>

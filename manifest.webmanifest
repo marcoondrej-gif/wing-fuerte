@@ -1,0 +1,16 @@
+{
+  "name": "Fuerteventura Wing Spots",
+  "short_name": "Wing Fuerte",
+  "description": "Live wind, gusts, waves, tides and daylight for Fuerteventura wingfoil spots.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06324f",
+  "theme_color": "#06324f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
